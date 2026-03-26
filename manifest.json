@@ -1,0 +1,17 @@
+{
+  "name": "Entrenamiento Vital",
+  "short_name": "Entrena",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#050407",
+  "theme_color": "#050407",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable any" }
+  ],
+  "shortcuts": [
+    { "name": "Empezar entreno", "url": "./index.html?start=workout", "icons": [{"src":"icon-192.png","sizes":"192x192"}] },
+    { "name": "Salir a caminar", "url": "./index.html?start=walk", "icons": [{"src":"icon-192.png","sizes":"192x192"}] }
+  ]
+}

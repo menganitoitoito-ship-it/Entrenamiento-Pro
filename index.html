@@ -1,0 +1,2143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#050407">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Entrenamiento Vital">
+<link rel="manifest" href="manifest.json">
+<title>Entrenamiento Vital</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,300,0,0" rel="stylesheet">
+
+<style>
+/* ===== DESIGN TOKENS ===== */
+:root {
+  --bg:          #050407;
+  --bg2:         #080610;
+  --surface:     rgba(255,255,255,0.03);
+  --surface2:    rgba(255,255,255,0.055);
+  --surface3:    rgba(255,255,255,0.09);
+  --border:      rgba(255,255,255,0.07);
+  --border2:     rgba(255,255,255,0.13);
+  --border3:     rgba(255,255,255,0.22);
+  --orange:      #FF5C00;
+  --orange-l:    #FF8A50;
+  --orange-d:    rgba(255,92,0,0.14);
+  --orange-glow: rgba(255,92,0,0.35);
+  --green:       #00C47A;
+  --green-l:     #4DDFAA;
+  --green-d:     rgba(0,196,122,0.14);
+  --green-glow:  rgba(0,196,122,0.3);
+  --accent:      #7C3AFF;
+  --accent-d:    rgba(124,58,255,0.2);
+  --text:        #F0EBF8;
+  --text2:       rgba(240,235,248,0.5);
+  --text3:       rgba(240,235,248,0.28);
+  --font-display:'Syne', sans-serif;
+  --font:        'DM Sans', sans-serif;
+  --r:           20px;
+  --rs:          12px;
+  --sh:          0 0 0 1px var(--border), 0 8px 32px rgba(0,0,0,0.6);
+}
+
+/* ===== RESET ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100dvh;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+button { font-family: var(--font); cursor: pointer; border: none; background: none; color: inherit; }
+
+/* ===== GL CANVAS — PUSHED BACK, NEVER COVERS CONTENT ===== */
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+/* ===== GRAIN ===== */
+#grain {
+  position: fixed; inset: -200px;
+  pointer-events: none; z-index: 1;
+  opacity: 0.038;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='250' height='250'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='250' height='250' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px;
+  animation: grainShift 0.18s steps(1) infinite;
+}
+@keyframes grainShift {
+  0%  { transform: translate(0,0); }
+  25% { transform: translate(-8px,-4px); }
+  50% { transform: translate(5px,-8px); }
+  75% { transform: translate(-4px,6px); }
+}
+
+/* ===== SCREENS ===== */
+.screen {
+  position: relative; z-index: 10;
+  display: none; min-height: 100dvh;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom, 16px);
+}
+/* Solid content shield — 3D stays in background, text always readable */
+.screen::before {
+  content: '';
+  position: fixed; inset: 0;
+  background: #050407;
+  z-index: -1;
+  pointer-events: none;
+}
+.screen.active {
+  display: flex;
+  animation: screenIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes screenIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ===== CARD SYSTEM ===== */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+.card-elevated {
+  background: rgba(12,8,22,0.7);
+  border: 1px solid var(--border2);
+  border-radius: var(--r);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
+  box-shadow: 0 24px 64px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.card-sm {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--rs);
+}
+
+/* ===== TOP BAR ===== */
+.top-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  background: rgba(5,4,7,0.5);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
+  border-bottom: 1px solid var(--border);
+}
+.logo-text {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.logo-dot { color: var(--orange); }
+.top-bar-sub {
+  font-size: 0.62rem;
+  font-weight: 500;
+  color: var(--text3);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-top: 1px;
+}
+.icon-btn {
+  width: 38px; height: 38px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: 1.3rem;
+  color: var(--text2);
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+.icon-btn:active { transform: scale(0.88); background: var(--surface3); }
+.ms { font-family: 'Material Symbols Outlined'; font-weight: 300; font-size: 1.25rem; line-height: 1; vertical-align: middle; }
+
+/* ===== INSTALL BANNER ===== */
+#install-banner {
+  display: none;
+  position: fixed; top: 0; left: 0; right: 0;
+  background: var(--orange); color: white;
+  padding: 12px 16px; font-size: .9rem; font-weight: 600;
+  z-index: 999; align-items: center; gap: 12px;
+}
+#install-banner.show { display: flex; }
+#install-banner button { color: white; font-weight: 800; text-decoration: underline; }
+#install-banner .dismiss { margin-left: auto; font-size: 1.2rem; opacity: 0.7; }
+
+/* ===== NAV BAR ===== */
+.nav-bar {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: rgba(5,4,7,0.7);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
+  border-top: 1px solid var(--border);
+  display: flex;
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px));
+  z-index: 100;
+}
+.nav-btn {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; gap: 4px;
+  padding: 8px 4px;
+  font-size: 0.6rem; font-weight: 600;
+  font-family: var(--font-display);
+  color: var(--text3);
+  letter-spacing: 0.06em; text-transform: uppercase;
+  transition: color 0.2s;
+}
+.nav-btn .ms { font-size: 1.45rem; transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1); }
+.nav-btn.active { color: var(--orange); }
+.nav-btn.active .ms { transform: scale(1.15); color: var(--orange); }
+.nav-btn:active .ms { transform: scale(0.82); }
+
+/* ===== HOME SCREEN ===== */
+.home-scroll {
+  flex: 1; overflow-y: auto;
+  padding: calc(80px + env(safe-area-inset-top, 0px)) 18px 110px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.home-hero { padding: 24px 2px 12px; }
+
+.hero-eyebrow {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 14px;
+}
+.hero-line {
+  width: 24px; height: 1.5px;
+  background: linear-gradient(90deg, var(--orange), transparent);
+}
+.hero-label {
+  font-size: 0.62rem; font-weight: 600;
+  font-family: var(--font-display);
+  color: var(--text3); letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.home-title {
+  font-family: var(--font-display);
+  font-size: 2.6rem; font-weight: 800;
+  line-height: 1.0; letter-spacing: -0.03em;
+  color: var(--text);
+}
+.home-title em {
+  font-style: normal;
+  background: linear-gradient(135deg, var(--orange), var(--orange-l));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.streak-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--orange-d);
+  border: 1px solid rgba(255,92,0,0.22);
+  border-radius: 100px;
+  padding: 6px 14px; margin-top: 16px;
+  font-size: 0.8rem; font-weight: 600;
+}
+.streak-fire { font-size: 0.95rem; }
+
+/* Progress card */
+.rings-card {
+  display: flex; align-items: center; gap: 18px;
+  padding: 20px;
+}
+.rings-wrap { position: relative; width: 100px; height: 100px; flex-shrink: 0; }
+.rings-wrap svg { transform: rotate(-90deg); }
+.rings-center {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+.rings-pct { 
+  font-family: var(--font-display);
+  font-size: 1.5rem; font-weight: 800; 
+  letter-spacing: -0.03em;
+}
+.rings-lbl { font-size: 0.55rem; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.1em; }
+.rings-info { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.ring-row { display: flex; align-items: center; gap: 10px; }
+.ring-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.ring-row-name { font-size: 0.85rem; font-weight: 600; }
+.ring-row-sub { font-size: 0.68rem; color: var(--text2); margin-top: 1px; }
+
+/* Plan items */
+.plan-list { display: flex; flex-direction: column; gap: 8px; }
+.plan-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--rs);
+  transition: all 0.2s;
+  position: relative; overflow: hidden;
+}
+.plan-item.done { 
+  background: rgba(0,196,122,0.06); 
+  border-color: rgba(0,196,122,0.18); 
+}
+.plan-item.done::after {
+  content: 'check';
+  font-family: 'Material Symbols Outlined'; font-weight: 300;
+  position: absolute; right: 14px;
+  font-size: 1.1rem; color: var(--green);
+}
+.plan-icon-wrap {
+  width: 40px; height: 40px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.4rem;
+  background: var(--surface2);
+  flex-shrink: 0;
+}
+.plan-name { font-size: 0.9rem; font-weight: 600; }
+.plan-sub { font-size: 0.7rem; color: var(--text2); margin-top: 2px; }
+
+/* Primary buttons */
+.btn-primary {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  border-radius: 14px; padding: 17px 24px;
+  font-family: var(--font-display);
+  font-size: 0.95rem; font-weight: 700; width: 100%;
+  letter-spacing: -0.01em;
+  position: relative; overflow: hidden;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.btn-primary:active { transform: scale(0.97); }
+.btn-orange {
+  background: linear-gradient(135deg, var(--orange) 0%, #FF7A35 100%);
+  color: white;
+  box-shadow: 0 8px 28px var(--orange-glow), inset 0 1px 0 rgba(255,255,255,0.2);
+}
+.btn-orange::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.12) 0%, transparent 60%);
+}
+.btn-green {
+  background: linear-gradient(135deg, #009B5F 0%, var(--green) 100%);
+  color: white;
+  box-shadow: 0 8px 28px var(--green-glow), inset 0 1px 0 rgba(255,255,255,0.15);
+}
+.btn-ghost {
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text);
+}
+
+/* Week dots */
+.week-row { display: flex; gap: 6px; }
+.wk-dot { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.wk-circle {
+  width: 36px; height: 36px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display);
+  font-size: 0.68rem; font-weight: 700;
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text3); transition: all 0.3s;
+}
+.wk-circle.done { 
+  background: var(--green-d); 
+  border-color: rgba(0,196,122,0.3); 
+  color: var(--green); 
+}
+.wk-circle.today { border-color: var(--orange); color: var(--orange); background: var(--orange-d); }
+.wk-lbl { font-size: 0.55rem; font-weight: 600; color: var(--text3); font-family: var(--font-display); }
+
+/* Section label */
+.section-label {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 10px;
+}
+.section-label-text {
+  font-size: 0.62rem; font-weight: 700;
+  font-family: var(--font-display);
+  color: var(--text3); letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.section-label-line {
+  flex: 1; height: 1px;
+  background: linear-gradient(90deg, var(--border2), transparent);
+}
+
+/* Notif card */
+.notif-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px; 
+  border-left: 2px solid var(--orange);
+  border-radius: var(--rs);
+  background: var(--orange-d);
+}
+.notif-card.hidden { display: none !important; }
+.notif-text { flex: 1; font-size: 0.8rem; color: var(--text2); line-height: 1.5; }
+.notif-text strong { color: var(--orange-l); }
+.notif-btn {
+  background: var(--orange); color: white;
+  border-radius: var(--rs); padding: 8px 14px;
+  font-size: 0.78rem; font-weight: 700; white-space: nowrap;
+  font-family: var(--font-display);
+}
+
+/* ===== WORKOUT SCREEN ===== */
+.wk-scroll {
+  flex: 1; overflow-y: auto;
+  padding: calc(88px + env(safe-area-inset-top, 0px)) 18px 110px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.wk-top-bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 0;
+  background: rgba(5,4,7,0.6);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
+  border-bottom: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 10px;
+  padding-bottom: 12px;
+}
+.wk-top-row { display: flex; align-items: center; gap: 12px; }
+.wk-phase-badge {
+  background: var(--orange-d); border: 1px solid rgba(255,92,0,0.22);
+  border-radius: 100px; padding: 4px 12px;
+  font-size: 0.68rem; font-weight: 700; color: var(--orange);
+  font-family: var(--font-display);
+  white-space: nowrap;
+}
+.progress-track {
+  height: 2px; background: var(--surface3); border-radius: 100px; overflow: hidden;
+}
+.progress-fill {
+  height: 100%; 
+  background: linear-gradient(90deg, var(--orange), var(--orange-l));
+  border-radius: 100px; 
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 8px var(--orange-glow);
+}
+
+/* Exercise display */
+.ex-card {
+  padding: 32px 24px;
+  text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+}
+.ex-phase-label {
+  font-size: 0.6rem; font-weight: 700;
+  font-family: var(--font-display);
+  letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--orange);
+}
+.ex-img-wrap {
+  width: 100%; max-height: 200px; min-height: 160px;
+  border-radius: 14px; overflow: hidden;
+  position: relative;
+  margin-bottom: 4px;
+}
+.ex-img-wrap img {
+  width: 100%; height: 200px; object-fit: cover;
+  display: block;
+  transition: transform 0.6s ease;
+}
+.ex-img-wrap::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(to top, rgba(5,4,7,0.75) 0%, transparent 55%);
+  pointer-events: none;
+}
+.ex-emoji {
+  font-size: 5rem; line-height: 1;
+  filter: drop-shadow(0 0 24px rgba(255,92,0,0.35));
+  animation: floatBob 4s ease-in-out infinite;
+  display: none;
+}
+@keyframes floatBob {
+  0%,100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-10px) scale(1.03); }
+}
+.ex-name-big {
+  font-family: var(--font-display);
+  font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.ex-weight-tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 100px; padding: 6px 14px;
+  font-size: 0.78rem; font-weight: 600; color: var(--text2);
+}
+.ex-instruction {
+  font-size: 0.88rem; color: var(--text2); line-height: 1.65;
+  max-width: 280px;
+}
+
+/* Sets */
+.sets-card { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+.sets-label { flex: 1; font-size: 0.85rem; font-weight: 600; color: var(--text2); }
+.sets-dots { display: flex; gap: 7px; }
+.set-dot {
+  width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display);
+  font-size: 0.7rem; font-weight: 700;
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text3); transition: all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+}
+.set-dot.done { background: var(--green-d); border-color: rgba(0,196,122,0.3); color: var(--green); }
+.set-dot.current { border-color: var(--orange); color: var(--orange); background: var(--orange-d); }
+
+/* Timer */
+.timer-card {
+  padding: 24px 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+}
+.timer-label { 
+  font-size: 0.62rem; font-weight: 700; 
+  font-family: var(--font-display);
+  color: var(--text3); text-transform: uppercase; letter-spacing: 0.16em; 
+}
+.timer-circle { position: relative; width: 150px; height: 150px; }
+.timer-circle svg { transform: rotate(-90deg); }
+.timer-bg { fill: none; stroke: rgba(255,255,255,0.05); stroke-width: 8; }
+.timer-fg {
+  fill: none; stroke: var(--orange); stroke-width: 8;
+  stroke-linecap: round; transition: stroke-dashoffset 1s linear;
+  filter: drop-shadow(0 0 8px rgba(255,92,0,0.7));
+}
+.timer-fg.green { stroke: var(--green); filter: drop-shadow(0 0 8px rgba(0,196,122,0.7)); }
+.timer-number {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-display);
+  font-size: 2.4rem; font-weight: 800; color: var(--text);
+  letter-spacing: -0.04em;
+}
+.timer-btns { display: flex; gap: 8px; width: 100%; }
+.timer-btn {
+  flex: 1; padding: 13px; border-radius: var(--rs);
+  font-family: var(--font-display);
+  font-size: 0.88rem; font-weight: 700;
+  transition: transform 0.15s, background 0.15s;
+}
+.timer-btn:active { transform: scale(0.95); }
+.timer-btn.start { background: var(--orange); color: white; box-shadow: 0 4px 16px var(--orange-glow); }
+.timer-btn.pause { background: var(--surface2); border: 1px solid var(--border2); color: var(--text); }
+.timer-btn.reset { background: var(--surface2); border: 1px solid var(--border2); color: var(--text); }
+
+/* Next preview */
+.next-card { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
+.next-icon { 
+  width: 40px; height: 40px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem; background: var(--surface2);
+}
+.next-lbl { font-size: 0.58rem; font-weight: 600; font-family: var(--font-display); color: var(--text3); text-transform: uppercase; letter-spacing: 0.14em; }
+.next-name { font-size: 0.9rem; font-weight: 600; margin-top: 2px; }
+
+/* Action button */
+.action-btn {
+  background: linear-gradient(135deg, var(--orange), #FF7A35);
+  color: white; border-radius: 14px;
+  padding: 17px 24px; 
+  font-family: var(--font-display);
+  font-size: 0.95rem; font-weight: 700;
+  width: 100%; text-align: center;
+  box-shadow: 0 8px 28px var(--orange-glow), inset 0 1px 0 rgba(255,255,255,0.2);
+  transition: transform 0.15s; position: relative; overflow: hidden;
+}
+.action-btn::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.12) 0%, transparent 60%);
+}
+.action-btn:active { transform: scale(0.97); }
+.action-btn.secondary { background: var(--surface2); border: 1px solid var(--border2); box-shadow: none; color: var(--text); }
+
+/* Rest overlay */
+.rest-overlay {
+  display: none; position: fixed; inset: 0;
+  z-index: 200;
+  background: rgba(5,4,7,0.94);
+  backdrop-filter: blur(40px);
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 20px; padding: 40px;
+}
+.rest-overlay.show { display: flex; }
+.rest-emoji {
+  font-size: 4.5rem;
+  animation: breathe 3.5s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+.rest-title { 
+  font-family: var(--font-display);
+  font-size: 2.2rem; font-weight: 800; letter-spacing: -0.03em; 
+}
+.rest-title span { 
+  background: linear-gradient(135deg, var(--orange), var(--orange-l));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.rest-sub { font-size: 0.95rem; color: var(--text2); text-align: center; line-height: 1.65; }
+.rest-timer {
+  font-family: var(--font-display);
+  font-size: 5.5rem; font-weight: 800; letter-spacing: -0.06em;
+  background: linear-gradient(135deg, var(--orange), var(--orange-l));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.rest-skip {
+  background: var(--orange); color: white;
+  border-radius: 100px; padding: 14px 36px;
+  font-family: var(--font-display);
+  font-size: 0.95rem; font-weight: 700;
+  box-shadow: 0 8px 28px var(--orange-glow);
+}
+
+/* Done screen */
+.done-screen {
+  display: none; position: absolute; inset: 0;
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 20px; padding: 40px 20px; text-align: center;
+  z-index: 20;
+  background: rgba(5,4,7,0.9);
+  backdrop-filter: blur(40px);
+}
+.done-screen.show { display: flex; }
+.done-emoji { font-size: 4.5rem; animation: celebratePop 0.7s cubic-bezier(0.34,1.56,0.64,1) both; }
+@keyframes celebratePop { from { transform: scale(0) rotate(-20deg); } to { transform: scale(1) rotate(0deg); } }
+.done-title { 
+  font-family: var(--font-display);
+  font-size: 2.4rem; font-weight: 800; letter-spacing: -0.03em; 
+}
+.done-sub { font-size: 0.95rem; color: var(--text2); line-height: 1.65; }
+.done-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.done-stat {
+  padding: 18px; text-align: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r);
+}
+.done-stat .num { 
+  font-family: var(--font-display);
+  font-size: 2rem; font-weight: 800; color: var(--orange); 
+}
+.done-stat .lbl { font-size: 0.62rem; color: var(--text3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; margin-top: 3px; }
+
+/* ===== WALK SCREEN ===== */
+.walk-body {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: calc(88px + env(safe-area-inset-top, 0px)) 20px 110px;
+  gap: 28px;
+}
+.walk-ring-wrap { position: relative; width: 260px; height: 260px; }
+.walk-ring-wrap svg { transform: rotate(-90deg); }
+.walk-bg { fill: none; stroke: rgba(255,255,255,0.05); stroke-width: 12; }
+.walk-fg {
+  fill: none; stroke: var(--green); stroke-width: 12; stroke-linecap: round;
+  transition: stroke-dashoffset 1s linear;
+  filter: drop-shadow(0 0 12px rgba(0,196,122,0.7));
+}
+.walk-inner {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 4px;
+}
+.walk-time { 
+  font-family: var(--font-display);
+  font-size: 3.6rem; font-weight: 800; letter-spacing: -0.05em; 
+}
+.walk-status { font-size: 0.7rem; font-weight: 600; font-family: var(--font-display); color: var(--text3); text-transform: uppercase; letter-spacing: 0.14em; }
+.walk-emoji-anim { font-size: 2rem; animation: walkStep 0.8s ease-in-out infinite alternate; }
+@keyframes walkStep { from { transform: translateX(-5px); } to { transform: translateX(5px); } }
+.walk-tips { width: 100%; padding: 18px; }
+.walk-tips h3 { 
+  font-size: 0.6rem; font-weight: 700; 
+  font-family: var(--font-display);
+  color: var(--green); text-transform: uppercase; 
+  letter-spacing: 0.16em; margin-bottom: 12px; 
+}
+.walk-tip { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; font-size: 0.85rem; color: var(--text2); }
+.walk-tip .ti { font-size: 1rem; flex-shrink: 0; }
+
+/* ===== EXERCISES SCREEN ===== */
+.ex-list-scroll {
+  flex: 1; overflow-y: auto;
+  padding: calc(80px + env(safe-area-inset-top, 0px)) 18px 110px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.phase-header {
+  display: flex; align-items: center; gap: 12px; margin-top: 8px; margin-bottom: 2px;
+}
+.phase-num {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--orange); color: white;
+  font-family: var(--font-display);
+  font-size: 0.75rem; font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+}
+.phase-name { 
+  font-family: var(--font-display);
+  font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; 
+}
+.ex-list-item {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--rs);
+  transition: border-color 0.2s;
+}
+.ex-list-item:active { border-color: var(--border2); }
+.eli-icon { 
+  width: 40px; height: 40px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem; background: var(--surface2);
+  flex-shrink: 0;
+}
+.eli-body { flex: 1; }
+.eli-name { font-size: 0.9rem; font-weight: 700; }
+.eli-desc { font-size: 0.75rem; color: var(--text2); margin-top: 3px; line-height: 1.55; }
+.eli-tags { display: flex; gap: 5px; margin-top: 8px; flex-wrap: wrap; }
+.eli-tag {
+  border-radius: 100px; padding: 3px 10px;
+  font-size: 0.65rem; font-weight: 700;
+  font-family: var(--font-display);
+  background: var(--orange-d); color: var(--orange-l);
+  border: 1px solid rgba(255,92,0,0.18);
+}
+.eli-tag.green { background: var(--green-d); color: var(--green-l); border-color: rgba(0,196,122,0.18); }
+
+/* ===== UTILS ===== */
+.hidden { display: none !important; }
+.card-title {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 12px;
+}
+.card-title-text {
+  font-size: 0.6rem; font-weight: 700; 
+  font-family: var(--font-display);
+  color: var(--text3);
+  text-transform: uppercase; letter-spacing: 0.16em;
+}
+.card-title-line { flex: 1; height: 1px; background: linear-gradient(90deg, var(--border2), transparent); }
+
+/* Ripple */
+.ripple-host { overflow: hidden; position: relative; }
+.ripple-dot {
+  position: absolute; border-radius: 50%;
+  background: rgba(255,255,255,0.15);
+  width: 8px; height: 8px; margin: -4px;
+  transform: scale(0); pointer-events: none;
+  animation: rippleExpand 0.55s ease-out forwards;
+}
+@keyframes rippleExpand { to { transform: scale(45); opacity: 0; } }
+
+/* Confetti */
+.confetti-bit {
+  position: absolute; top: -10px;
+  border-radius: 2px; pointer-events: none;
+  animation: confettiDrop var(--dur,1.4s) var(--del,0s) ease-in both;
+}
+@keyframes confettiDrop {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(500px) rotate(var(--r,540deg)); opacity: 0; }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 2px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 2px; }
+
+/* ===== AMBIENT GLOW OVERLAYS ===== */
+.ambient-home {
+  position: fixed;
+  top: -20%; right: -10%;
+  width: 55vw; height: 55vw;
+  background: radial-gradient(circle, rgba(255,92,0,0.07) 0%, transparent 70%);
+  pointer-events: none; z-index: 2;
+  border-radius: 50%;
+}
+.ambient-home-2 {
+  position: fixed;
+  bottom: 10%; left: -15%;
+  width: 50vw; height: 50vw;
+  background: radial-gradient(circle, rgba(124,58,255,0.06) 0%, transparent 70%);
+  pointer-events: none; z-index: 2;
+  border-radius: 50%;
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ WEBGL CANVAS ═══ -->
+<canvas id="gl-canvas" aria-hidden="true"></canvas>
+<div id="grain" aria-hidden="true"></div>
+
+<!-- Ambient glow layers -->
+<div class="ambient-home" id="amb1"></div>
+<div class="ambient-home-2" id="amb2"></div>
+
+<!-- INSTALL BANNER -->
+<div id="install-banner">
+  <span class="ms">install_mobile</span>
+  <span>Instala la app en tu pantalla de inicio</span>
+  <button id="install-btn">Instalar</button>
+  <button class="dismiss" id="install-dismiss">✕</button>
+</div>
+
+<!-- REST OVERLAY -->
+<div class="rest-overlay" id="rest-overlay">
+  <div class="rest-emoji"><span class="ms" style="font-size:inherit">self_improvement</span></div>
+  <div class="rest-title">¡Descansa <span>ahora!</span></div>
+  <div class="rest-sub">Respira profundo. Tu cuerpo lo necesita.</div>
+  <div class="rest-timer" id="rest-timer-big">60</div>
+  <button class="rest-skip" id="rest-skip-btn">Continuar →</button>
+</div>
+
+<!-- ═══ HOME ═══ -->
+<div class="screen active" id="screen-home">
+  <header class="top-bar">
+    <div style="flex:1">
+      <div class="logo-text">Entrenamiento<span class="logo-dot">.</span></div>
+    </div>
+    <div style="width:34px;height:34px;border-radius:50%;background:var(--surface2);border:1px solid var(--border2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:1.2rem;"><span class="ms">person</span></div>
+  </header>
+
+  <div class="home-scroll">
+
+    <div class="notif-card hidden" id="notif-prompt">
+      <span class="ms" style="font-size:1.4rem">notifications</span>
+      <div class="notif-text">
+        <strong>Activa las notificaciones</strong><br>
+        Para que el temporizador funcione con pantalla apagada.
+      </div>
+      <button class="notif-btn" id="notif-allow-btn">Activar</button>
+    </div>
+
+    <!-- Hero -->
+    <div class="home-hero">
+      <div class="hero-eyebrow">
+        <div class="hero-line"></div>
+        <div class="hero-label" id="greeting">Buenos días</div>
+      </div>
+      <div class="home-title">¡A moverse,<br><em>que es bueno!</em></div>
+      <div class="streak-badge">
+        <span class="streak-fire ms" style="font-size:1.1rem">local_fire_department</span>
+        <span id="streak-count">¡Empieza hoy!</span>
+      </div>
+    </div>
+
+    <!-- Progress -->
+    <div class="card-elevated rings-card" id="home-rings-card">
+      <div class="rings-wrap">
+        <svg width="100" height="100" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="10"/>
+          <circle id="ring-walk-arc" cx="50" cy="50" r="42" fill="none" stroke="var(--green)" stroke-width="10" stroke-linecap="round"
+            stroke-dasharray="264" stroke-dashoffset="264"/>
+          <circle cx="50" cy="50" r="26" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="8"/>
+          <circle id="ring-workout-arc" cx="50" cy="50" r="26" fill="none" stroke="var(--orange)" stroke-width="8" stroke-linecap="round"
+            stroke-dasharray="163" stroke-dashoffset="163"/>
+        </svg>
+        <div class="rings-center">
+          <div class="rings-pct" id="rings-pct">0%</div>
+          <div class="rings-lbl">Hoy</div>
+        </div>
+      </div>
+      <div class="rings-info">
+        <div class="card-title">
+          <div class="card-title-text">Progreso diario</div>
+          <div class="card-title-line"></div>
+        </div>
+        <div class="ring-row">
+          <div class="ring-dot" style="background:var(--green)"></div>
+          <div>
+            <div class="ring-row-name">Paseo 20 min</div>
+            <div class="ring-row-sub" id="rings-walk-sub">0 / 20 min</div>
+          </div>
+        </div>
+        <div class="ring-row">
+          <div class="ring-dot" style="background:var(--orange)"></div>
+          <div>
+            <div class="ring-row-name">Entrenamiento</div>
+            <div class="ring-row-sub" id="rings-workout-sub">Pendiente</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Plan -->
+    <div>
+      <div class="card-title">
+        <div class="card-title-text">Tu plan de hoy</div>
+        <div class="card-title-line"></div>
+      </div>
+      <div class="plan-list" id="plan-blocks"></div>
+    </div>
+
+    <!-- CTAs -->
+    <button class="btn-primary btn-orange ripple-host" id="start-workout-btn">
+      <span class="ms">fitness_center</span>
+      Empezar entrenamiento
+    </button>
+    <button class="btn-primary btn-green ripple-host" id="start-walk-btn">
+      <span class="ms">directions_walk</span>
+      Salir a caminar (20 min)
+    </button>
+
+    <!-- Week -->
+    <div class="card" style="padding:18px">
+      <div class="card-title">
+        <div class="card-title-text">Esta semana</div>
+        <div class="card-title-line"></div>
+      </div>
+      <div class="week-row" id="week-dots"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══ WORKOUT ═══ -->
+<div class="screen" id="screen-workout">
+  <div class="wk-top-bar">
+    <div class="wk-top-row">
+      <button class="icon-btn" id="workout-back-btn"><span class="ms">arrow_back</span></button>
+      <div style="flex:1">
+        <div style="font-size:0.58rem;font-weight:700;font-family:var(--font-display);color:var(--text3);text-transform:uppercase;letter-spacing:0.16em" id="workout-phase-num">Fase 1 de 4</div>
+        <div style="font-size:0.95rem;font-weight:700;font-family:var(--font-display);color:var(--text)" id="workout-phase-title">Calentamiento</div>
+      </div>
+      <div class="wk-phase-badge" id="workout-phase-badge">🔥 Calentar</div>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progress-bar" style="width:0%"></div>
+    </div>
+  </div>
+
+  <div class="wk-scroll" id="workout-body">
+
+    <div class="card-elevated ex-card">
+      <div class="ex-phase-label" id="ex-phase-label">Fase 1 — Calentamiento</div>
+      <div class="ex-img-wrap" id="exercise-img-wrap">
+        <img id="exercise-img" src="https://images.unsplash.com/photo-1599058917212-d750089bc07e?w=600&q=80&fit=crop" alt="" loading="lazy"/>
+      </div>
+      <div class="ex-emoji" id="exercise-emoji" style="display:none">🤸</div>
+      <div class="ex-name-big" id="exercise-name">Rotación de hombros</div>
+      <div class="ex-weight-tag">
+        <span class="ms" style="font-size:0.95rem">fitness_center</span>
+        <span id="exercise-weight">Sin peso</span>
+      </div>
+      <div class="ex-instruction" id="exercise-instruction">Haz círculos con los hombros, hacia adelante y hacia atrás.</div>
+    </div>
+
+    <div class="card sets-card">
+      <div class="sets-label" id="sets-label">Serie 1 de 3 · 10 reps</div>
+      <div class="sets-dots" id="sets-dots"></div>
+    </div>
+
+    <div class="card timer-card">
+      <div class="timer-label" id="timer-label">Temporizador</div>
+      <div class="timer-circle">
+        <svg width="150" height="150" viewBox="0 0 150 150">
+          <circle class="timer-bg" cx="75" cy="75" r="63"/>
+          <circle class="timer-fg" id="timer-ring" cx="75" cy="75" r="63"
+            stroke-dasharray="395.8" stroke-dashoffset="0"/>
+        </svg>
+        <div class="timer-number" id="timer-display">--</div>
+      </div>
+      <div class="timer-btns">
+        <button class="timer-btn start" id="timer-start-btn">▶ Iniciar</button>
+        <button class="timer-btn pause hidden" id="timer-pause-btn">⏸ Pausar</button>
+        <button class="timer-btn reset" id="timer-reset-btn">↺ Reset</button>
+      </div>
+    </div>
+
+    <div class="card next-card" id="next-preview">
+      <div class="next-icon" id="next-icon">🏋️</div>
+      <div>
+        <div class="next-lbl">A continuación</div>
+        <div class="next-name" id="next-name">Curl de bíceps</div>
+      </div>
+    </div>
+
+    <button class="action-btn ripple-host" id="next-exercise-btn">
+      Siguiente ejercicio →
+    </button>
+
+  </div>
+
+  <div class="done-screen" id="done-screen">
+    <div class="done-emoji"><span class="ms" style="font-size:inherit">emoji_events</span></div>
+    <div class="done-title">¡Enhorabuena!</div>
+    <div class="done-sub">Has completado tu entrenamiento de hoy.<br>¡Tu cuerpo te lo agradece!</div>
+    <div class="done-stats">
+      <div class="done-stat">
+        <div class="num" id="done-exercises">0</div>
+        <div class="lbl">Ejercicios</div>
+      </div>
+      <div class="done-stat">
+        <div class="num" id="done-time">0'</div>
+        <div class="lbl">Minutos</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;width:100%">
+      <button class="btn-primary btn-orange ripple-host" id="done-home-btn">← Volver al inicio</button>
+      <button class="btn-primary btn-green ripple-host" id="done-walk-btn">
+        <span class="ms">directions_walk</span> Ahora a caminar
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ WALK ═══ -->
+<div class="screen" id="screen-walk">
+  <header class="top-bar">
+    <button class="icon-btn" id="walk-back-btn"><span class="ms">arrow_back</span></button>
+    <div style="flex:1">
+      <div class="logo-text" style="color:var(--green-l)">Paseo<span class="logo-dot" style="color:var(--green)">.</span></div>
+      <div class="top-bar-sub">Objetivo: 20 minutos</div>
+    </div>
+  </header>
+
+  <div class="walk-body">
+    <div class="walk-ring-wrap">
+      <svg width="260" height="260" viewBox="0 0 260 260">
+        <circle class="walk-bg" cx="130" cy="130" r="112"/>
+        <circle class="walk-fg" id="walk-ring" cx="130" cy="130" r="112"
+          stroke-dasharray="703.7" stroke-dashoffset="703.7"/>
+      </svg>
+      <div class="walk-inner">
+        <div class="walk-time" id="walk-time">20:00</div>
+        <div class="walk-status" id="walk-status-label">Preparado</div>
+        <div class="walk-emoji-anim" id="walk-emoji"><span class="ms" style="font-size:inherit">directions_walk</span></div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;width:100%;max-width:320px;">
+      <button class="timer-btn start" style="flex:2" id="walk-start-btn">▶ Iniciar</button>
+      <button class="timer-btn pause hidden" style="flex:2" id="walk-pause-btn">⏸ Pausa</button>
+      <button class="timer-btn reset" style="flex:1" id="walk-reset-btn">↺</button>
+    </div>
+
+    <div class="card walk-tips" style="width:100%;max-width:340px;">
+      <h3>Consejos</h3>
+      <div class="walk-tip"><span class="ti ms">footprint</span><span>Usa calzado cómodo y con buen soporte</span></div>
+      <div class="walk-tip"><span class="ti ms">water_drop</span><span>Lleva agua, aunque no tengas sed</span></div>
+      <div class="walk-tip"><span class="ti ms">speed</span><span>Camina a ritmo cómodo, sin forzar</span></div>
+      <div class="walk-tip"><span class="ti ms">air</span><span>Respira: nariz al inhalar, boca al exhalar</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ EXERCISES ═══ -->
+<div class="screen" id="screen-exercises">
+  <header class="top-bar">
+    <div style="flex:1">
+      <div class="logo-text">Ejercicios<span class="logo-dot">.</span></div>
+      <div class="top-bar-sub">Guía completa de tu rutina</div>
+    </div>
+  </header>
+  <div class="ex-list-scroll" id="exercises-body"></div>
+</div>
+
+<!-- ═══ NAV BAR ═══ -->
+<nav class="nav-bar">
+  <button class="nav-btn active" data-screen="home">
+    <span class="ms">home</span><span>Inicio</span>
+  </button>
+  <button class="nav-btn" data-screen="workout" id="nav-workout">
+    <span class="ms">fitness_center</span><span>Entrenar</span>
+  </button>
+  <button class="nav-btn" data-screen="walk">
+    <span class="ms">directions_walk</span><span>Paseo</span>
+  </button>
+  <button class="nav-btn" data-screen="exercises">
+    <span class="ms">format_list_bulleted</span><span>Ejercicios</span>
+  </button>
+</nav>
+
+<!-- TIMER WIDGET -->
+<div id="global-timer-widget" style="display:none; position:fixed; bottom:80px; right:16px; background:var(--bg2); border:1px solid var(--orange); border-radius:12px; padding:10px 16px; z-index:900; align-items:center; gap:12px; box-shadow:0 8px 32px rgba(0,0,0,0.5);">
+  <div style="display:flex; flex-direction:column;">
+    <span id="gtw-label" style="font-size:0.65rem; font-weight:700; color:var(--orange-l); text-transform:uppercase; letter-spacing:0.1em; font-family:var(--font-display);">Ejercicio</span>
+    <span id="gtw-time" style="font-size:1.2rem; font-weight:800; font-family:var(--font-display); color:white; margin-top:2px;">--:--</span>
+  </div>
+  <button id="gtw-return-btn" style="background:var(--orange); color:white; width:32px; height:32px; border-radius:8px; display:flex; align-items:center; justify-content:center;">
+    <span class="ms">fit_screen</span>
+  </button>
+</div>
+
+<!-- ═══ JAVASCRIPT ═══ -->
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────
+// Real photography from Unsplash for each exercise
+const EXERCISE_IMAGES = {
+  'Rotación de hombros':   'https://images.unsplash.com/photo-1599058917212-d750089bc07e?w=600&q=80&fit=crop',
+  'Rotación de muñecas':   'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=600&q=80&fit=crop',
+  'Marcha en el sitio':    'https://images.unsplash.com/photo-1476480862126-209bfaa8edc8?w=600&q=80&fit=crop',
+  'Inclinación lateral':   'https://images.unsplash.com/photo-1518310383802-640c2de311b2?w=600&q=80&fit=crop',
+  'Curl de bíceps':        'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?w=600&q=80&fit=crop',
+  'Press de hombros':      'https://images.unsplash.com/photo-1540497077202-7c8a3999166f?w=600&q=80&fit=crop',
+  'Elevaciones laterales': 'https://images.unsplash.com/photo-1534258936925-c58bed479fcb?w=600&q=80&fit=crop',
+  'Remo sentado':          'https://images.unsplash.com/photo-1526506118085-60ce8714f8c5?w=600&q=80&fit=crop',
+  'Press de pecho':        'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?w=600&q=80&fit=crop',
+  'Pelota de agarre':      'https://images.unsplash.com/photo-1618355776464-8666794d2520?w=600&q=80&fit=crop',
+  'Aparato de manos':      'https://images.unsplash.com/photo-1598971457999-ca4ef48a9a71?w=600&q=80&fit=crop',
+  'Elevación de piernas':  'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=600&q=80&fit=crop',
+  'Puente de glúteos':     'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=600&q=80&fit=crop',
+  'Estiramiento isquios':  'https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=600&q=80&fit=crop',
+  'Gato-vaca':             'https://images.unsplash.com/photo-1601422407692-ec4eeec1d9b3?w=600&q=80&fit=crop',
+};
+
+const EXERCISES = [
+  { phase:1, emoji:'accessibility_new', name:'Rotación de hombros',   weight:'Sin peso',        sets:1, reps:20, timerSec:60,  instruction:'De pie o sentado. Haz círculos lentos con los hombros: primero hacia adelante 10 veces, luego hacia atrás 10 veces.', tag:'~1 min', tagType:'' },
+  { phase:1, emoji:'front_hand', name:'Rotación de muñecas',   weight:'Sin peso',        sets:1, reps:0,  timerSec:60,  instruction:'Estira los brazos. Gira las muñecas lentamente en ambos sentidos durante 30 segundos cada dirección.', tag:'1 min', tagType:'' },
+  { phase:1, emoji:'directions_walk', name:'Marcha en el sitio',    weight:'Sin peso',        sets:1, reps:0,  timerSec:90,  instruction:'Levanta las rodillas alternando los pies como si caminaras. Sube los brazos al compás. Ritmo cómodo.', tag:'90 seg', tagType:'' },
+  { phase:1, emoji:'self_improvement', name:'Inclinación lateral',   weight:'Sin peso',        sets:2, reps:10, timerSec:45,  instruction:'De pie, manos en las caderas. Inclínate suavemente hacia un lado y hacia el otro. Sin forzar.', tag:'2 series', tagType:'' },
+  { phase:2, emoji:'fitness_center', name:'Curl de bíceps',        weight:'2 – 4 kg',        sets:3, reps:10, timerSec:40,  instruction:'De pie o sentado. Codos pegados al cuerpo. Sube la mancuerna despacio hasta el pecho y baja controlando el movimiento.', tag:'3 × 10 reps', tagType:'' },
+  { phase:2, emoji:'fitness_center', name:'Press de hombros',     weight:'2 – 4 kg',        sets:3, reps:10, timerSec:40,  instruction:'Sentado con la espalda recta. Mancuernas a la altura de los hombros. Sube los brazos hacia arriba y baja despacio.', tag:'3 × 10 reps', tagType:'' },
+  { phase:2, emoji:'fitness_center', name:'Elevaciones laterales', weight:'2 kg',            sets:3, reps:10, timerSec:40,  instruction:'De pie, brazos abajo. Sube los brazos a los lados hasta la altura del hombro. Lento y controlado.', tag:'3 × 10 reps', tagType:'' },
+  { phase:2, emoji:'rowing', name:'Remo sentado',          weight:'4 – 6 kg',        sets:3, reps:10, timerSec:40,  instruction:'Sentado, inclínate un poco hacia adelante. Tira de las mancuernas hacia las caderas apretando los omóplatos.', tag:'3 × 10 reps', tagType:'' },
+  { phase:2, emoji:'airline_seat_flat', name:'Press de pecho',        weight:'4 – 6 kg',        sets:3, reps:10, timerSec:40,  instruction:'Tumbado boca arriba en la esterilla. Rodillas dobladas. Sube las mancuernas hacia el techo y baja despacio.', tag:'3 × 10 reps', tagType:'' },
+  { phase:3, emoji:'sports_handball', name:'Pelota de agarre',      weight:'Dureza suave/media', sets:3, reps:15, timerSec:30, instruction:'Sujeta la pelota y apriétala fuerte durante 3 segundos. Suelta. Alterna las manos entre series.', tag:'3 × 15 reps', tagType:'green' },
+  { phase:3, emoji:'sports_gymnastics', name:'Aparato de manos',     weight:'Tensión media',    sets:3, reps:10, timerSec:30,  instruction:'Sujeta el aparato con las dos manos. Aprieta cerrando lentamente. Mantén 2 segundos y suelta. Controla el movimiento.', tag:'3 × 10 reps', tagType:'green' },
+  { phase:4, emoji:'nordic_walking', name:'Elevación de piernas', weight:'Sin peso',         sets:3, reps:10, timerSec:40,  instruction:'Tumbado boca arriba. Sube una pierna estirada a 45°, mantén 2 segundos, baja. Alterna las piernas.', tag:'3 × 10 reps', tagType:'' },
+  { phase:4, emoji:'airline_seat_flat_angled', name:'Puente de glúteos',    weight:'Sin peso',         sets:3, reps:10, timerSec:40,  instruction:'Tumbado boca arriba, rodillas dobladas, pies en el suelo. Sube las caderas apretando los glúteos. Mantén 2 segundos.', tag:'3 × 10 reps', tagType:'' },
+  { phase:4, emoji:'self_improvement', name:'Estiramiento isquios', weight:'Estiramiento',     sets:1, reps:0,  timerSec:60,  instruction:'Tumbado boca arriba. Sube una pierna y agárrala suavemente. Mantén el estiramiento 30 segundos. Cambia de pierna.', tag:'30 seg / pierna', tagType:'green' },
+  { phase:4, emoji:'pets', name:'Gato-vaca',            weight:'Movilidad',        sets:2, reps:8,  timerSec:45,  instruction:'A cuatro patas. Arquea la espalda hacia arriba (gato) y luego hacia abajo (vaca). Respira con cada movimiento.', tag:'2 × 8 reps', tagType:'green' },
+];
+const PHASES = [
+  { id:1, name:'Calentamiento',  icon:'local_fire_department', duration:'~5 min'  },
+  { id:2, name:'Mancuernas',     icon:'fitness_center', duration:'~20 min' },
+  { id:3, name:'Fuerza de manos',icon:'sports_handball', duration:'~5 min'  },
+  { id:4, name:'Esterilla',      icon:'self_improvement', duration:'~10 min' },
+];
+
+// ─── STATE ────────────────────────────────────────────────────────────
+let currentExIdx=0, currentSet=1, workoutStartTime=null;
+let timerSec=0, timerMax=0, timerRunning=false, timerInterval=null;
+let walkSec=1200, walkRunning=false, walkInterval=null;
+let walkElapsedSec=0;
+let restInterval=null, restSec=0;
+let wakeLock=null, swReg=null;
+const WALK_TOTAL=1200;
+
+// ─── STORAGE ─────────────────────────────────────────────────────────
+function todayKey(){ return new Date().toISOString().slice(0,10); }
+function getHistory(){ try{ return JSON.parse(localStorage.getItem('ev_history')||'{}'); }catch(e){ return {}; } }
+function saveDay(k,data){ const h=getHistory(); h[k]={...(h[k]||{}), ...data}; localStorage.setItem('ev_history', JSON.stringify(h)); }
+
+// ─── SERVICE WORKER ──────────────────────────────────────────────────
+async function initSW(){
+  if(!('serviceWorker' in navigator)) return;
+  try { swReg = await navigator.serviceWorker.register('sw.js'); } catch(e){}
+  navigator.serviceWorker.addEventListener('message', e=>{
+    if(e.data?.type==='TIMER_TICK') {
+      updateTimerFromSW(e.data.remaining);
+      updateGlobalTimer(e.data.remaining);
+    }
+  });
+}
+function sendSWMsg(msg){ swReg?.active?.postMessage(msg); }
+
+let globalTimerActive = false;
+function updateGlobalTimer(remaining) {
+  const gtw = document.getElementById('global-timer-widget');
+  if(remaining <= 0) {
+    gtw.style.display = 'none';
+    globalTimerActive = false;
+  } else {
+    gtw.style.display = 'flex';
+    document.getElementById('gtw-time').textContent = formatTime(remaining);
+    globalTimerActive = true;
+  }
+}
+document.getElementById('gtw-return-btn').addEventListener('click', () => {
+    document.getElementById('global-timer-widget').style.display='none';
+});
+
+// ─── WAKE LOCK ───────────────────────────────────────────────────────
+async function requestWakeLock(){ try{ if('wakeLock' in navigator) wakeLock=await navigator.wakeLock.request('screen'); }catch(e){} }
+function releaseWakeLock(){ wakeLock?.release().then(()=>wakeLock=null); }
+
+// ─── VIBRATE ─────────────────────────────────────────────────────────
+function vibrate(p){ navigator.vibrate?.(p); }
+
+// ─── NOTIF ───────────────────────────────────────────────────────────
+function checkNotifPermission(){
+  if('Notification' in window && Notification.permission==='default')
+    document.getElementById('notif-prompt').classList.remove('hidden');
+}
+document.getElementById('notif-allow-btn').addEventListener('click',async()=>{
+  await Notification.requestPermission();
+  document.getElementById('notif-prompt').classList.add('hidden');
+});
+
+// ─── NAV ─────────────────────────────────────────────────────────────
+function showScreen(name){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('screen-'+name)?.classList.add('active');
+  document.querySelector(`.nav-btn[data-screen="${name}"]`)?.classList.add('active');
+  if(window.glSetScene) window.glSetScene(name);
+}
+document.querySelectorAll('.nav-btn').forEach(b=>b.addEventListener('click',()=>{
+  const name=b.dataset.screen;
+  if(name==='workout'){ startWorkout(); return; }
+  if(name==='walk'){ setupWalk(); showScreen('walk'); return; }
+  if(name==='exercises'){ setupExercisesList(); showScreen('exercises'); return; }
+  showScreen(name);
+  if(name==='home') setupHome();
+}));
+
+// ─── HOME ─────────────────────────────────────────────────────────────
+function setupHome(){
+  const h=new Date().getHours();
+  document.getElementById('greeting').textContent =
+    h<12?'Buenos días':h<20?'Buenas tardes':'Buenas noches';
+
+  // Streak
+  const hist=getHistory();
+  let streak=0, d=new Date();
+  for(let i=0;i<365;i++){
+    const k=new Date(d.getTime()-i*86400000).toISOString().slice(0,10);
+    const day=hist[k];
+    if(day&&(day.workout||day.walk)) streak++;
+    else if(i>0) break;
+  }
+  document.getElementById('streak-count').textContent =
+    streak>0?`${streak} día${streak>1?'s':''} seguido${streak>1?'s':''}!`:'¡Empieza hoy!';
+
+  // Rings
+  const today=hist[todayKey()]||{};
+  const walkPct = today.walk? 1 : Math.min(1,(walkElapsedSec||0)/WALK_TOTAL);
+  const workoutPct = today.workout?1:0;
+  const walkDash=264, workoutDash=163;
+  document.getElementById('ring-walk-arc').style.strokeDashoffset = walkDash*(1-walkPct);
+  document.getElementById('ring-workout-arc').style.strokeDashoffset = workoutDash*(1-workoutPct);
+  const totalPct=Math.round((walkPct+workoutPct)/2*100);
+  document.getElementById('rings-pct').textContent=totalPct+'%';
+  document.getElementById('rings-walk-sub').textContent=today.walk?'✓ Completado':`${Math.floor((walkElapsedSec||0)/60)} / 20 min`;
+  document.getElementById('rings-workout-sub').textContent=today.workout?'✓ Completado':'Pendiente';
+
+  // Plan blocks
+  const blocks=[
+    { icon:'local_fire_department', name:'Calentamiento', detail:'4 ejercicios · ~5 min', done: today.phase1 },
+    { icon:'fitness_center', name:'Mancuernas', detail:'5 ejercicios · ~20 min', done: today.phase2 },
+    { icon:'sports_handball', name:'Fuerza de manos', detail:'2 ejercicios · ~5 min', done: today.phase3 },
+    { icon:'self_improvement', name:'Esterilla', detail:'4 ejercicios · ~10 min', done: today.phase4 },
+    { icon:'directions_walk', name:'Paseo 20 min', detail:'Cardio suave', done: today.walk },
+  ];
+  document.getElementById('plan-blocks').innerHTML = blocks.map(b=>`
+    <div class="plan-item ${b.done?'done':''}">
+      <div class="plan-icon-wrap" style="background:var(--surface3);font-size:1.3rem"><span class="ms">${b.icon}</span></div>
+      <div>
+        <div class="plan-name">${b.name}</div>
+        <div class="plan-sub">${b.detail}</div>
+      </div>
+    </div>`).join('');
+
+  // Week dots
+  const days=['L','M','X','J','V','S','D'];
+  const dow=new Date().getDay();
+  document.getElementById('week-dots').innerHTML=Array.from({length:7},(_,i)=>{
+    const offset=(i+1-dow+6)%7-6;
+    const dd=new Date(Date.now()+offset*86400000);
+    const k=dd.toISOString().slice(0,10);
+    const isToday=k===todayKey();
+    const done=hist[k]&&(hist[k].workout||hist[k].walk);
+    const day=days[(dd.getDay()+6)%7];
+    return `<div class="wk-dot">
+      <div class="wk-circle ${done?'done':''} ${isToday?'today':''}">${done?'✓':day}</div>
+      <span class="wk-lbl">${day}</span>
+    </div>`;
+  }).join('');
+}
+
+// ─── EXERCISES LIST ───────────────────────────────────────────────────
+function setupExercisesList(){
+  let html='', phase=0;
+  EXERCISES.forEach(ex=>{
+    if(ex.phase!==phase){
+      phase=ex.phase;
+      const p=PHASES[phase-1];
+      html+=`<div class="phase-header">
+        <div class="phase-num">${phase}</div>
+        <div class="phase-name"><span class="ms" style="vertical-align:middle;margin-right:6px">${p.icon}</span> ${p.name} <span style="font-size:.72rem;color:var(--text3);font-weight:400">${p.duration}</span></div>
+      </div>`;
+    }
+    html+=`<div class="ex-list-item">
+      <div class="eli-icon" style="background:none;padding:0;overflow:hidden;border-radius:10px;width:52px;height:52px;flex-shrink:0">
+        <img src="${EXERCISE_IMAGES[ex.name] || ''}" alt="${ex.name}" 
+          style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;"
+          onerror="this.parentNode.innerHTML='<span class=\'ms\' style=\'font-size:1.5rem;display:flex;align-items:center;justify-content:center;height:100%\'>${ex.emoji}</span>'"
+        />
+      </div>
+      <div class="eli-body">
+        <div class="eli-name">${ex.name}</div>
+        <div class="eli-desc">${ex.instruction}</div>
+        <div class="eli-tags">
+          <span class="eli-tag">${ex.tag}</span>
+          <span class="eli-tag ${ex.tagType}">${ex.weight}</span>
+        </div>
+      </div>
+    </div>`;
+  });
+  document.getElementById('exercises-body').innerHTML=html;
+}
+
+// ─── FORMAT TIME ─────────────────────────────────────────────────────
+function formatTime(s){ const m=Math.floor(s/60), ss=s%60; return m>0?`${m}:${ss.toString().padStart(2,'0')}`:String(s); }
+
+// ─── TIMER ────────────────────────────────────────────────────────────
+function startTimer(sec,label,isGreen){
+  stopTimer(); timerSec=sec; timerMax=sec; timerRunning=true;
+  updateTimerUI(isGreen);
+  document.getElementById('timer-label').textContent=label||'Temporizador';
+  document.getElementById('timer-start-btn').classList.add('hidden');
+  document.getElementById('timer-pause-btn').classList.remove('hidden');
+  sendSWMsg({type:'START_TIMER',endTime:Date.now()+sec*1000,label:label||'Ejercicio terminado'});
+  requestWakeLock();
+  timerInterval=setInterval(()=>{
+    if(!timerRunning) return;
+    timerSec=Math.max(0,timerSec-1);
+    updateTimerUI(isGreen);
+    if(timerSec===0){ stopTimer(); onTimerDone(); }
+  },1000);
+}
+function updateTimerFromSW(r){ timerSec=r; updateTimerUI(); }
+function pauseTimer(){
+  timerRunning=false; clearInterval(timerInterval);
+  sendSWMsg({type:'STOP_TIMER'});
+  document.getElementById('timer-start-btn').classList.remove('hidden');
+  document.getElementById('timer-pause-btn').classList.add('hidden');
+}
+function stopTimer(){
+  timerRunning=false; clearInterval(timerInterval);
+  sendSWMsg({type:'STOP_TIMER'}); releaseWakeLock();
+  document.getElementById('timer-start-btn').classList.remove('hidden');
+  document.getElementById('timer-pause-btn').classList.add('hidden');
+}
+function updateTimerUI(isGreen){
+  const C=395.8, offset=timerMax>0?C*(1-timerSec/timerMax):0;
+  const ring=document.getElementById('timer-ring');
+  ring.style.strokeDashoffset=offset;
+  if(isGreen) ring.classList.add('green'); else ring.classList.remove('green');
+  document.getElementById('timer-display').textContent=formatTime(timerSec);
+}
+function onTimerDone(){ vibrate([200,100,200]); }
+
+document.getElementById('timer-start-btn').addEventListener('click',()=>{
+  const ex=EXERCISES[currentExIdx];
+  startTimer(ex.timerSec,ex.name,ex.phase===3||ex.phase===4);
+});
+document.getElementById('timer-pause-btn').addEventListener('click',pauseTimer);
+document.getElementById('timer-reset-btn').addEventListener('click',()=>{
+  stopTimer();
+  timerSec=EXERCISES[currentExIdx]?.timerSec||30; timerMax=timerSec;
+  updateTimerUI();
+  document.getElementById('timer-display').textContent=formatTime(timerSec);
+});
+
+// ─── REST OVERLAY ─────────────────────────────────────────────────────
+function showRest(sec,onDone){
+  const ov=document.getElementById('rest-overlay');
+  ov.classList.add('show'); restSec=sec;
+  document.getElementById('rest-timer-big').textContent=restSec;
+  sendSWMsg({type:'START_TIMER',duration:sec,label:'¡Fin del descanso!'}); vibrate([100]);
+  restInterval=setInterval(()=>{
+    restSec=Math.max(0,restSec-1);
+    document.getElementById('rest-timer-big').textContent=restSec;
+    if(restSec===0){ clearInterval(restInterval); ov.classList.remove('show'); vibrate([200,100,200]); if(onDone) onDone(); }
+  },1000);
+  document.getElementById('rest-skip-btn').onclick=()=>{
+    clearInterval(restInterval); sendSWMsg({type:'STOP_TIMER'});
+    ov.classList.remove('show'); vibrate([100]); if(onDone) onDone();
+  };
+}
+
+// ─── WORKOUT ─────────────────────────────────────────────────────────
+function startWorkout(){
+  currentExIdx=0; currentSet=1; workoutStartTime=Date.now();
+  stopTimer();
+  document.getElementById('workout-body').style.display='flex';
+  document.getElementById('done-screen').classList.remove('show');
+  renderExercise(); showScreen('workout');
+}
+function renderExercise(){
+  if(currentExIdx>=EXERCISES.length){ finishWorkout(); return; }
+  const ex=EXERCISES[currentExIdx];
+  const phaseIdx=PHASES.findIndex(p=>p.id===ex.phase);
+  document.getElementById('workout-phase-title').textContent=PHASES[phaseIdx].name;
+  document.getElementById('workout-phase-num').textContent=`Fase ${ex.phase} de 4`;
+  document.getElementById('workout-phase-badge').innerHTML=`<span class="ms" style="font-size:1rem;vertical-align:middle;margin-right:4px">${PHASES[phaseIdx].icon}</span> `+PHASES[phaseIdx].name;
+  document.getElementById('ex-phase-label').textContent=`Fase ${ex.phase} — ${PHASES[phaseIdx].name}`;
+  const pct=Math.round((currentExIdx/EXERCISES.length)*100);
+  document.getElementById('progress-bar').style.width=pct+'%';
+  const imgEl = document.getElementById('exercise-img');
+  const imgSrc = EXERCISE_IMAGES[ex.name];
+  if(imgEl && imgSrc){
+    imgEl.src = imgSrc;
+    imgEl.alt = ex.name;
+    document.getElementById('exercise-img-wrap').style.display = 'block';
+    document.getElementById('exercise-emoji').style.display = 'none';
+  } else {
+    document.getElementById('exercise-emoji').innerHTML = `<span class="ms" style="font-size:inherit">${ex.emoji}</span>`;
+    document.getElementById('exercise-emoji').style.display = 'block';
+    document.getElementById('exercise-img-wrap').style.display = 'none';
+  }
+  document.getElementById('exercise-name').textContent=ex.name;
+  document.getElementById('exercise-weight').textContent=ex.weight;
+  document.getElementById('exercise-instruction').textContent=ex.instruction;
+  const setsLabel=ex.reps>0?`Serie ${currentSet} de ${ex.sets} · ${ex.reps} repeticiones`:`Ronda ${currentSet} de ${ex.sets} · ${formatTime(ex.timerSec)}`;
+  document.getElementById('sets-label').textContent=setsLabel;
+  document.getElementById('sets-dots').innerHTML=Array.from({length:ex.sets},(_,i)=>{
+    const cls=i+1<currentSet?'done':i+1===currentSet?'current':'';
+    return `<div class="set-dot ${cls}">${i+1<currentSet?'✓':i+1}</div>`;
+  }).join('');
+  timerSec=ex.timerSec; timerMax=ex.timerSec;
+  document.getElementById('timer-display').textContent=formatTime(ex.timerSec);
+  document.getElementById('timer-label').textContent=ex.reps>0?`Tiempo para ${ex.reps} reps`:'Duración del ejercicio';
+  const ring=document.getElementById('timer-ring');
+  ring.style.strokeDashoffset=0; ring.classList.remove('green');
+  stopTimer();
+  const nextEx=EXERCISES[currentExIdx+1];
+  if(nextEx){
+    document.getElementById('next-icon').innerHTML=`<span class="ms">${nextEx.emoji}</span>`;
+    document.getElementById('next-name').textContent=nextEx.name;
+    document.getElementById('next-preview').style.display='flex';
+  } else document.getElementById('next-preview').style.display='none';
+  document.getElementById('workout-body').scrollTop=0;
+}
+function advanceExercise(){
+  stopTimer(); const ex=EXERCISES[currentExIdx];
+  if(currentSet<ex.sets){ currentSet++; showRest(60,()=>renderExercise()); }
+  else {
+    currentSet=1; currentExIdx++;
+    if(currentExIdx<EXERCISES.length){
+      const np=EXERCISES[currentExIdx].phase, pp=ex.phase;
+      if(np!==pp){ saveDay(todayKey(),{['phase'+pp]:true}); showRest(90,()=>renderExercise()); }
+      else showRest(60,()=>renderExercise());
+    } else finishWorkout();
+  }
+}
+document.getElementById('next-exercise-btn').addEventListener('click',advanceExercise);
+function finishWorkout(){
+  const elapsed=Math.round((Date.now()-workoutStartTime)/60000);
+  saveDay(todayKey(),{workout:true,phase1:true,phase2:true,phase3:true,phase4:true});
+  updateBadge();
+  document.getElementById('workout-body').style.display='none';
+  document.getElementById('done-screen').classList.add('show');
+  document.getElementById('done-exercises').textContent=EXERCISES.length;
+  document.getElementById('done-time').textContent=elapsed+"'";
+  vibrate([300,100,300,100,500]); stopTimer(); releaseWakeLock(); setupHome();
+  setTimeout(launchConfetti,300);
+}
+document.getElementById('done-home-btn').addEventListener('click',()=>{ showScreen('home'); setupHome(); });
+document.getElementById('done-walk-btn').addEventListener('click',()=>{ showScreen('walk'); setupWalk(); });
+document.getElementById('workout-back-btn').addEventListener('click',()=>{ stopTimer(); showScreen('home'); });
+
+// ─── WALK ─────────────────────────────────────────────────────────────
+function setupWalk(){
+  walkSec=WALK_TOTAL; walkElapsedSec=0; walkRunning=false;
+  clearInterval(walkInterval);
+  document.getElementById('walk-time').textContent='20:00';
+  document.getElementById('walk-status-label').textContent='Preparado';
+  const ring=document.getElementById('walk-ring');
+  ring.style.strokeDashoffset=703.7;
+  document.getElementById('walk-start-btn').classList.remove('hidden');
+  document.getElementById('walk-pause-btn').classList.add('hidden');
+}
+function updateWalkUI(){
+  const rem=WALK_TOTAL-walkElapsedSec;
+  const m=Math.floor(rem/60), s=rem%60;
+  document.getElementById('walk-time').textContent=`${m}:${s.toString().padStart(2,'0')}`;
+  const progress=walkElapsedSec/WALK_TOTAL;
+  document.getElementById('walk-ring').style.strokeDashoffset=703.7*(1-progress);
+  const pct=Math.round(progress*100);
+  document.getElementById('walk-status-label').textContent=
+    pct<25?'¡Empezando!':pct<50?'¡Buen ritmo!':pct<75?'¡Más de la mitad!':pct<100?'¡Casi llegamos!':'¡Completado!';
+}
+document.getElementById('walk-start-btn').addEventListener('click',()=>{
+  walkRunning=true;
+  document.getElementById('walk-start-btn').classList.add('hidden');
+  document.getElementById('walk-pause-btn').classList.remove('hidden');
+  requestWakeLock();
+  sendSWMsg({type:'START_TIMER',duration:WALK_TOTAL-walkElapsedSec,label:'¡Paseo completado!'});
+  walkInterval=setInterval(()=>{
+    if(!walkRunning) return;
+    walkElapsedSec++; updateWalkUI();
+    if(walkElapsedSec>=WALK_TOTAL){
+      clearInterval(walkInterval); walkRunning=false;
+      document.getElementById('walk-emoji').innerHTML=`<span class="ms" style="font-size:inherit">emoji_events</span>`;
+      document.getElementById('walk-status-label').textContent='¡Completado! 🎉';
+      vibrate([300,100,300,100,500]);
+      saveDay(todayKey(),{walk:true}); updateBadge(); releaseWakeLock(); setupHome();
+    }
+  },1000);
+});
+document.getElementById('walk-pause-btn').addEventListener('click',()=>{
+  walkRunning=false; clearInterval(walkInterval);
+  sendSWMsg({type:'STOP_TIMER'}); releaseWakeLock();
+  document.getElementById('walk-start-btn').classList.remove('hidden');
+  document.getElementById('walk-pause-btn').classList.add('hidden');
+  document.getElementById('walk-status-label').textContent='Pausado';
+});
+document.getElementById('walk-reset-btn').addEventListener('click',()=>{
+  clearInterval(walkInterval); sendSWMsg({type:'STOP_TIMER'}); releaseWakeLock(); setupWalk();
+});
+document.getElementById('walk-back-btn').addEventListener('click',()=>{
+  clearInterval(walkInterval); sendSWMsg({type:'STOP_TIMER'});
+  walkRunning=false; releaseWakeLock(); showScreen('home');
+});
+
+// ─── HOME BUTTONS ─────────────────────────────────────────────────────
+document.getElementById('start-workout-btn').addEventListener('click',startWorkout);
+document.getElementById('start-walk-btn').addEventListener('click',()=>{ setupWalk(); showScreen('walk'); });
+
+// ─── BADGE API ────────────────────────────────────────────────────────
+function updateBadge(){
+  const today=getHistory()[todayKey()]||{};
+  const done=[today.workout,today.walk].filter(Boolean).length;
+  if('setAppBadge' in navigator){ if(done>=2) navigator.clearAppBadge?.(); else navigator.setAppBadge?.(2-done); }
+}
+
+// ─── URL PARAMS ───────────────────────────────────────────────────────
+function handleURLParams(){
+  const p=new URLSearchParams(window.location.search);
+  if(p.get('start')==='workout') setTimeout(startWorkout,300);
+  if(p.get('start')==='walk') setTimeout(()=>{ setupWalk(); showScreen('walk'); },300);
+}
+
+// ─── CONFETTI ─────────────────────────────────────────────────────────
+function launchConfetti(){
+  const c=document.getElementById('done-screen');
+  const cols=['#FF5C00','#FF8A50','#00C47A','#4DDFAA','#FFD700','#7C3AFF','#FF5580'];
+  for(let i=0;i<55;i++){
+    const el=document.createElement('div');
+    el.className='confetti-bit';
+    const sz=Math.random()*7+4;
+    el.style.cssText=[
+      `left:${Math.random()*100}%`,
+      `background:${cols[i%cols.length]}`,
+      `width:${sz}px`,
+      `height:${sz*(Math.random()>.5?1:2.2)}px`,
+      `border-radius:${Math.random()>.4?'50%':'3px'}`,
+      `--dur:${(Math.random()*.9+1.1).toFixed(2)}s`,
+      `--del:${(Math.random()*.7).toFixed(2)}s`,
+      `--r:${Math.random()>.5?'':'-'}${Math.floor(Math.random()*720+180)}deg`,
+    ].join(';');
+    c.appendChild(el);
+    setTimeout(()=>el.remove(),2800);
+  }
+}
+
+// ─── RIPPLE ───────────────────────────────────────────────────────────
+document.querySelectorAll('.ripple-host').forEach(b=>b.addEventListener('click',e=>{
+  const r=b.getBoundingClientRect();
+  const d=document.createElement('span');
+  d.className='ripple-dot';
+  d.style.left=(e.clientX-r.left)+'px'; d.style.top=(e.clientY-r.top)+'px';
+  b.appendChild(d); setTimeout(()=>d.remove(),580);
+}));
+
+// ─── INIT ─────────────────────────────────────────────────────────────
+async function init(){
+  await initSW(); setupHome(); setupExercisesList();
+  checkNotifPermission(); updateBadge(); handleURLParams(); setupWalk();
+}
+init();
+</script>
+
+<!-- ═══ THREE.JS — ACTIVETHEORY/SPLINE STYLE ═══ -->
+<script>
+(function initGL(){
+  if(!window.THREE) return;
+
+  const canvas = document.getElementById('gl-canvas');
+  const renderer = new THREE.WebGLRenderer({
+    canvas, antialias: true, alpha: false,
+    powerPreference: 'high-performance'
+  });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setClearColor(0x050407, 1);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x050407, 0.04);
+
+  const camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 100);
+  camera.position.set(0, 0, 9);
+
+  window.addEventListener('resize', ()=>{
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  // ── LIGHTS ──
+  scene.add(new THREE.AmbientLight(0x1a0d2e, 1.0));
+
+  const orangeLight = new THREE.PointLight(0xFF5C00, 6, 18);
+  orangeLight.position.set(5, 4, 4);
+  scene.add(orangeLight);
+
+  const purpleLight = new THREE.PointLight(0x5B21B6, 3, 16);
+  purpleLight.position.set(-6, -3, 3);
+  scene.add(purpleLight);
+
+  const greenLight = new THREE.PointLight(0x00C47A, 2.5, 14);
+  greenLight.position.set(-3, 5, 2);
+  scene.add(greenLight);
+
+  const blueLight = new THREE.PointLight(0x1E40AF, 2, 12);
+  blueLight.position.set(2, -5, 1);
+  scene.add(blueLight);
+
+  const uniforms = { uTime: { value: 0 } };
+
+  // ─── SHADER: GLASS SPHERE ────────────────────────────────────────────
+  // Premium glass/crystal shader — subtle, background-only, never intrusive
+  const glassSphereVert = `
+    varying vec3 vNormal;
+    varying vec3 vWorldPos;
+    varying vec3 vViewDir;
+    varying float vFresnel;
+    varying vec2 vUV;
+    void main(){
+      vec4 wp = modelMatrix * vec4(position,1.0);
+      vWorldPos = wp.xyz;
+      vUV = uv;
+      vNormal = normalize(mat3(modelMatrix)*normal);
+      vViewDir = normalize(cameraPosition - wp.xyz);
+      float f = 1.0 - clamp(dot(vNormal, vViewDir), 0.0, 1.0);
+      vFresnel = pow(f, 2.8);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`;
+
+  const glassSphereFragHome = `
+    uniform float uTime;
+    varying vec3 vNormal;
+    varying vec3 vWorldPos;
+    varying vec3 vViewDir;
+    varying float vFresnel;
+    varying vec2 vUV;
+
+    vec3 hsl2rgb(vec3 c){
+      vec3 rgb = clamp(abs(mod(c.x*6.0+vec3(0.,4.,2.),6.0)-3.0)-1.0,0.,1.);
+      return c.z + c.y*(rgb-0.5)*(1.0-abs(2.0*c.z-1.0));
+    }
+    void main(){
+      // Iridescent hue shift
+      float hue = dot(vNormal, vec3(0.5,0.7,0.3)) * 0.5 + uTime * 0.04;
+      vec3 iridCol = hsl2rgb(vec3(fract(hue + 0.05), 0.8, 0.5));
+
+      // Orange accent
+      vec3 orangeAccent = vec3(1.0, 0.36, 0.0);
+
+      // Dark glass interior
+      vec3 interior = vec3(0.02, 0.01, 0.04);
+
+      vec3 col = mix(interior, iridCol, vFresnel * 1.4);
+      col += orangeAccent * pow(vFresnel, 3.0) * 2.5;
+
+      // Subtle horizontal light band
+      float band = exp(-abs(vWorldPos.y - sin(uTime*0.3)*0.5) * 3.0) * 0.12;
+      col += vec3(1.0, 0.5, 0.2) * band;
+
+      float alpha = 0.18 + vFresnel * 0.55;
+      gl_FragColor = vec4(col, alpha);
+    }`;
+
+  // ─── SHADER: FLOWING RIBBON ──────────────────────────────────────────
+  const ribbonVert = `
+    uniform float uTime;
+    varying float vT;
+    varying vec3 vNorm;
+    varying float vFresnel;
+    void main(){
+      vNorm = normalize(normalMatrix * normal);
+      vT = position.y * 0.5 + 0.5;
+      vec3 p = position;
+      p.x += sin(p.y * 2.5 + uTime * 0.8) * 0.08;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      float f = 1.0 - clamp(dot(vNorm, normalize(-mv.xyz)), 0.0, 1.0);
+      vFresnel = pow(f, 2.0);
+      gl_Position = projectionMatrix * mv;
+    }`;
+
+  const ribbonFragOrange = `
+    uniform float uTime;
+    varying float vT;
+    varying vec3 vNorm;
+    varying float vFresnel;
+    void main(){
+      float flow = fract(vT * 2.0 - uTime * 0.35);
+      float glow = exp(-abs(flow - 0.5) * 8.0);
+      vec3 dark = vec3(0.25, 0.08, 0.0);
+      vec3 bright = vec3(1.0, 0.45, 0.1);
+      vec3 col = mix(dark, bright, glow * 0.9 + 0.1);
+      col += vFresnel * vec3(1.0, 0.6, 0.3) * 0.6;
+      float alpha = 0.25 + glow * 0.55 + vFresnel * 0.15;
+      gl_FragColor = vec4(col, alpha);
+    }`;
+
+  const ribbonFragGreen = `
+    uniform float uTime;
+    varying float vT;
+    varying vec3 vNorm;
+    varying float vFresnel;
+    void main(){
+      float flow = fract(vT * 2.0 - uTime * 0.3);
+      float glow = exp(-abs(flow - 0.5) * 8.0);
+      vec3 dark = vec3(0.0, 0.18, 0.1);
+      vec3 bright = vec3(0.15, 0.9, 0.55);
+      vec3 col = mix(dark, bright, glow * 0.9 + 0.1);
+      col += vFresnel * vec3(0.3, 1.0, 0.7) * 0.5;
+      float alpha = 0.22 + glow * 0.5 + vFresnel * 0.12;
+      gl_FragColor = vec4(col, alpha);
+    }`;
+
+  // ─── SHADER: PARTICLE FIELD ──────────────────────────────────────────
+  const partVert = `
+    uniform float uTime;
+    attribute float aPhase;
+    attribute float aSize;
+    attribute float aType;
+    varying float vAlpha;
+    varying float vType;
+    void main(){
+      vType = aType;
+      vec3 p = position;
+      p.x += sin(uTime * 0.4 + aPhase * 2.5) * 0.5;
+      p.z += cos(uTime * 0.3 + aPhase * 1.7) * 0.3;
+      float rise = fract(uTime * 0.05 + aPhase * 0.13);
+      p.y = position.y + (rise - 0.5) * 16.0;
+      float fade = sin(rise * 3.14159);
+      vAlpha = fade * fade * (0.3 + 0.5 * sin(uTime * 1.2 + aPhase * 4.0));
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_PointSize = aSize * (220.0 / -mv.z);
+      gl_Position = projectionMatrix * mv;
+    }`;
+
+  const partFrag = `
+    uniform float uTime;
+    varying float vAlpha;
+    varying float vType;
+    void main(){
+      vec2 uv = gl_PointCoord - 0.5;
+      float d = length(uv);
+      if(d > 0.5) discard;
+      float soft = 1.0 - smoothstep(0.3, 0.5, d);
+      vec3 col = vType < 0.5 
+        ? mix(vec3(1.0, 0.36, 0.0), vec3(1.0, 0.7, 0.5), 1.0 - d*2.0)
+        : mix(vec3(0.0, 0.7, 0.45), vec3(0.4, 1.0, 0.8), 1.0 - d*2.0);
+      float alpha = soft * vAlpha * 0.5;
+      gl_FragColor = vec4(col, alpha);
+    }`;
+
+  // ─── SHADER: RING HALO ───────────────────────────────────────────────
+  const ringVert = `
+    varying float vFresnel;
+    varying vec3 vN;
+    void main(){
+      vN = normalize(normalMatrix * normal);
+      float f = 1.0 - abs(dot(vN, vec3(0.,0.,1.)));
+      vFresnel = pow(f, 1.5);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`;
+
+  const ringFragOrange = `
+    uniform float uTime;
+    varying float vFresnel;
+    void main(){
+      float pulse = 0.7 + 0.3 * sin(uTime * 1.8);
+      vec3 col = vec3(1.0, 0.36, 0.0);
+      float alpha = vFresnel * 0.4 * pulse;
+      gl_FragColor = vec4(col, alpha);
+    }`;
+
+  const ringFragPurple = `
+    uniform float uTime;
+    varying float vFresnel;
+    void main(){
+      float pulse = 0.6 + 0.4 * sin(uTime * 1.3 + 1.5);
+      vec3 col = vec3(0.48, 0.23, 1.0);
+      float alpha = vFresnel * 0.3 * pulse;
+      gl_FragColor = vec4(col, alpha);
+    }`;
+
+  // ═══════════════════════════════════════
+  // HOME GROUP — Glass sphere + halos
+  // Far back, bottom-right — never covers text
+  // ═══════════════════════════════════════
+  const homeGroup = new THREE.Group();
+
+  // Main glass sphere — positioned far right and behind
+  const sphereGeo = new THREE.SphereGeometry(2.2, 64, 64);
+  const sphereMat = new THREE.ShaderMaterial({
+    vertexShader: glassSphereVert,
+    fragmentShader: glassSphereFragHome,
+    uniforms: { uTime: uniforms.uTime },
+    transparent: true, depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+  sphere.position.set(3.5, -1.5, -4);
+  homeGroup.add(sphere);
+
+  // Orange ribbon around sphere
+  const path1 = new THREE.CatmullRomCurve3(
+    Array.from({length:80}, (_, i) => {
+      const t = i/79, a = t * Math.PI * 6;
+      return new THREE.Vector3(
+        Math.cos(a) * 2.5,
+        (t - 0.5) * 6.0,
+        Math.sin(a) * 2.5
+      );
+    }), false, 'catmullrom', 0.5
+  );
+  const ribbon1Geo = new THREE.TubeGeometry(path1, 220, 0.08, 8, false);
+  const ribbon1Mat = new THREE.ShaderMaterial({
+    vertexShader: ribbonVert, fragmentShader: ribbonFragOrange,
+    uniforms: { uTime: uniforms.uTime },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const ribbon1 = new THREE.Mesh(ribbon1Geo, ribbon1Mat);
+  ribbon1.position.set(3.5, -1.5, -4);
+  homeGroup.add(ribbon1);
+
+  // Outer halo ring
+  const halo1Geo = new THREE.TorusGeometry(3.2, 0.8, 6, 80);
+  const halo1Mat = new THREE.ShaderMaterial({
+    vertexShader: ringVert, fragmentShader: ringFragOrange,
+    uniforms: { uTime: uniforms.uTime },
+    transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+  const halo1 = new THREE.Mesh(halo1Geo, halo1Mat);
+  halo1.rotation.x = Math.PI * 0.3;
+  halo1.rotation.z = Math.PI * 0.1;
+  halo1.position.set(3.5, -1.5, -4);
+  homeGroup.add(halo1);
+
+  const halo2Geo = new THREE.TorusGeometry(4.0, 0.6, 6, 80);
+  const halo2Mat = new THREE.ShaderMaterial({
+    vertexShader: ringVert, fragmentShader: ringFragPurple,
+    uniforms: { uTime: uniforms.uTime },
+    transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+  const halo2 = new THREE.Mesh(halo2Geo, halo2Mat);
+  halo2.rotation.x = Math.PI * 0.5;
+  halo2.rotation.y = Math.PI * 0.2;
+  halo2.position.set(3.5, -1.5, -4);
+  homeGroup.add(halo2);
+
+  scene.add(homeGroup);
+
+  // ═══════════════════════════════════════
+  // WORKOUT GROUP — Green sphere + ribbon
+  // ═══════════════════════════════════════
+  const workoutGroup = new THREE.Group();
+
+  const glassSphereFragWorkout = `
+    uniform float uTime;
+    varying vec3 vNormal;
+    varying vec3 vWorldPos;
+    varying vec3 vViewDir;
+    varying float vFresnel;
+    varying vec2 vUV;
+    vec3 hsl2rgb(vec3 c){
+      vec3 rgb = clamp(abs(mod(c.x*6.0+vec3(0.,4.,2.),6.0)-3.0)-1.0,0.,1.);
+      return c.z + c.y*(rgb-0.5)*(1.0-abs(2.0*c.z-1.0));
+    }
+    void main(){
+      float hue = dot(vNormal, vec3(0.3, 0.8, 0.5)) * 0.5 + uTime * 0.04 + 0.3;
+      vec3 iridCol = hsl2rgb(vec3(fract(hue), 0.75, 0.45));
+      vec3 greenAccent = vec3(0.0, 0.77, 0.48);
+      vec3 interior = vec3(0.01, 0.04, 0.02);
+      vec3 col = mix(interior, iridCol, vFresnel * 1.3);
+      col += greenAccent * pow(vFresnel, 3.0) * 2.2;
+      float alpha = 0.18 + vFresnel * 0.52;
+      gl_FragColor = vec4(col, alpha);
+    }`;
+
+  const wSphereGeo = new THREE.SphereGeometry(2.0, 64, 64);
+  const wSphereMat = new THREE.ShaderMaterial({
+    vertexShader: glassSphereVert,
+    fragmentShader: glassSphereFragWorkout,
+    uniforms: { uTime: uniforms.uTime },
+    transparent: true, depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const wSphere = new THREE.Mesh(wSphereGeo, wSphereMat);
+  wSphere.position.set(-3, -2, -4);
+  workoutGroup.add(wSphere);
+
+  const path2 = new THREE.CatmullRomCurve3(
+    Array.from({length:60}, (_, i) => {
+      const t = i/59, a = t * Math.PI * 5;
+      return new THREE.Vector3(Math.cos(a)*2.2, (t-0.5)*5.5, Math.sin(a)*2.2);
+    }), false, 'catmullrom', 0.5
+  );
+  const ribbon2Geo = new THREE.TubeGeometry(path2, 180, 0.07, 8, false);
+  const ribbon2Mat = new THREE.ShaderMaterial({
+    vertexShader: ribbonVert, fragmentShader: ribbonFragGreen,
+    uniforms: { uTime: uniforms.uTime },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const ribbon2 = new THREE.Mesh(ribbon2Geo, ribbon2Mat);
+  ribbon2.position.set(-3, -2, -4);
+  workoutGroup.add(ribbon2);
+
+  const wHaloGeo = new THREE.TorusGeometry(3.0, 0.7, 6, 80);
+  const wHaloMat = new THREE.ShaderMaterial({
+    vertexShader: ringVert,
+    fragmentShader: `
+      uniform float uTime;
+      varying float vFresnel;
+      void main(){
+        float p = 0.65 + 0.35*sin(uTime*1.6+0.5);
+        vec3 col = vec3(0.0, 0.77, 0.48);
+        gl_FragColor = vec4(col, vFresnel * 0.38 * p);
+      }`,
+    uniforms: { uTime: uniforms.uTime },
+    transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+  const wHalo = new THREE.Mesh(wHaloGeo, wHaloMat);
+  wHalo.rotation.x = Math.PI*0.4;
+  wHalo.position.set(-3, -2, -4);
+  workoutGroup.add(wHalo);
+
+  scene.add(workoutGroup);
+  workoutGroup.visible = false;
+
+  // ═══════════════════════════════════════
+  // WALK GROUP — Double helix, far back
+  // ═══════════════════════════════════════
+  const walkGroup = new THREE.Group();
+
+  const mkHelix = (r, h, turns, thick, frag, offsetX) => {
+    const pts = Array.from({length:80}, (_, i) => {
+      const t = i/79, a = t * Math.PI * turns * 2;
+      return new THREE.Vector3(Math.cos(a)*r, (t-0.5)*h, Math.sin(a)*r);
+    });
+    const path = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
+    const geo = new THREE.TubeGeometry(path, 200, thick, 8, false);
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: ribbonVert, fragmentShader: frag,
+      uniforms: { uTime: uniforms.uTime },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(offsetX, -0.5, -5);
+    return m;
+  };
+
+  walkGroup.add(mkHelix(2.5, 7, 4, 0.09, ribbonFragGreen, 2));
+  walkGroup.add(mkHelix(1.8, 6, 3, 0.06, ribbonFragOrange, 2));
+  scene.add(walkGroup);
+  walkGroup.visible = false;
+
+  // ═══════════════════════════════════════
+  // EXERCISES GROUP — Multiple small spheres
+  // ═══════════════════════════════════════
+  const exGroup = new THREE.Group();
+
+  const exPositions = [
+    [-4, 1, -5], [3.5, -2, -6], [-2, -3.5, -5], [4, 3, -7], [-3.5, 2, -6]
+  ];
+  const exColors = ['#FF5C00','#00C47A','#7C3AFF','#FF5C00','#00C47A'];
+
+  exPositions.forEach((pos, i) => {
+    const sz = 0.4 + Math.random()*0.4;
+    const g = new THREE.SphereGeometry(sz, 32, 32);
+    const col = parseInt(exColors[i].replace('#',''), 16);
+    const m = new THREE.ShaderMaterial({
+      vertexShader: glassSphereVert,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vNormal; varying vec3 vWorldPos; varying vec3 vViewDir;
+        varying float vFresnel; varying vec2 vUV;
+        void main(){
+          vec3 c = vec3(${((col>>16)&255)/255.0}, ${((col>>8)&255)/255.0}, ${(col&255)/255.0});
+          vec3 col2 = mix(vec3(0.02,0.01,0.03), c, vFresnel*1.2);
+          col2 += c * pow(vFresnel, 2.5) * 2.0;
+          gl_FragColor = vec4(col2, 0.15 + vFresnel*0.5);
+        }`,
+      uniforms: { uTime: uniforms.uTime },
+      transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+    const s = new THREE.Mesh(g, m);
+    s.position.set(...pos);
+    s._origY = pos[1];
+    exGroup.add(s);
+  });
+  scene.add(exGroup);
+  exGroup.visible = false;
+
+  // ═══════════════════════════════════════
+  // PARTICLES
+  // ═══════════════════════════════════════
+  const N = 280;
+  const posArr = new Float32Array(N*3);
+  const phArr = new Float32Array(N);
+  const szArr = new Float32Array(N);
+  const typeArr = new Float32Array(N);
+  for(let i=0;i<N;i++){
+    posArr[i*3]   = (Math.random()-.5)*20;
+    posArr[i*3+1] = (Math.random()-.5)*9;
+    posArr[i*3+2] = (Math.random()-.5)*4 - 2;
+    phArr[i]  = Math.random()*Math.PI*2;
+    szArr[i]  = Math.random()*3+1;
+    typeArr[i] = Math.random()>0.5?1:0;
+  }
+  const partGeo = new THREE.BufferGeometry();
+  partGeo.setAttribute('position', new THREE.BufferAttribute(posArr,3));
+  partGeo.setAttribute('aPhase', new THREE.BufferAttribute(phArr,1));
+  partGeo.setAttribute('aSize', new THREE.BufferAttribute(szArr,1));
+  partGeo.setAttribute('aType', new THREE.BufferAttribute(typeArr,1));
+  const partMat = new THREE.ShaderMaterial({
+    vertexShader: partVert, fragmentShader: partFrag,
+    uniforms: { uTime: uniforms.uTime },
+    transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const particles = new THREE.Points(partGeo, partMat);
+  scene.add(particles);
+
+  // ═══════════════════════════════════════
+  // SCENE MANAGER
+  // ═══════════════════════════════════════
+  const groups = { home: homeGroup, workout: workoutGroup, walk: walkGroup, exercises: exGroup };
+  let sceneTargetOpacity = { home:1, workout:0, walk:0, exercises:0 };
+  let sceneOpacity       = { home:1, workout:0, walk:0, exercises:0 };
+
+  window.glSetScene = function(name){
+    if(!groups[name]) name='home';
+    Object.keys(sceneTargetOpacity).forEach(k=>{ sceneTargetOpacity[k]= k===name?1:0; });
+    Object.values(groups).forEach(g=>g.visible=true);
+  };
+
+  // ═══════════════════════════════════════
+  // CAMERA PARALLAX
+  // ═══════════════════════════════════════
+  let tx=0, ty=0, cx=0, cy=0;
+  window.addEventListener('deviceorientation', e=>{
+    tx = Math.max(-1,Math.min(1,(e.gamma||0)/35));
+    ty = Math.max(-1,Math.min(1,((e.beta||45)-45)/35));
+  });
+  document.addEventListener('mousemove', e=>{
+    tx = (e.clientX/innerWidth-.5)*1.5;
+    ty = -(e.clientY/innerHeight-.5)*1.0;
+  });
+  document.addEventListener('touchmove', e=>{
+    const t=e.touches[0];
+    tx = (t.clientX/innerWidth-.5)*1.2;
+    ty = -(t.clientY/innerHeight-.5)*0.8;
+  }, {passive:true});
+
+  // ═══════════════════════════════════════
+  // RENDER LOOP
+  // ═══════════════════════════════════════
+  let lastTime = 0;
+  function animate(timestamp){
+    requestAnimationFrame(animate);
+    const t = timestamp/1000;
+    lastTime = t;
+    uniforms.uTime.value = t;
+
+    // Smooth camera parallax
+    cx += (tx*0.25 - cx)*0.04;
+    cy += (ty*0.15 - cy)*0.04;
+    camera.position.x = cx;
+    camera.position.y = cy;
+    camera.lookAt(0, 0, 0);
+
+    // HOME — sphere slow breathing + ribbon slow rotation
+    const breathe = 1 + Math.sin(t*0.5)*0.02;
+    sphere.scale.setScalar(breathe);
+    homeGroup.rotation.y = t*0.06;
+
+    // WORKOUT — faster rotation
+    workoutGroup.rotation.y = t*0.1;
+    workoutGroup.rotation.x = Math.sin(t*0.3)*0.05;
+
+    // WALK — helix rotation
+    walkGroup.rotation.y = t*0.08;
+
+    // EXERCISES — float each sphere
+    exGroup.children.forEach((s,i)=>{
+      s.position.y = s._origY + Math.sin(t*0.5+i*1.3)*0.35;
+      s.rotation.y = t*0.12*(i%2?1:-1);
+    });
+
+    // Particles slow drift
+    particles.rotation.y = t*0.008;
+
+    // Light pulse
+    orangeLight.intensity = 5.5 + Math.sin(t*1.1)*1.5;
+    greenLight.intensity  = 2.2 + Math.sin(t*0.85+1)*0.8;
+    purpleLight.intensity = 2.8 + Math.sin(t*0.7+2)*0.8;
+
+    // Scene opacity transitions
+    Object.keys(sceneOpacity).forEach(k=>{
+      sceneOpacity[k] += (sceneTargetOpacity[k] - sceneOpacity[k])*0.07;
+      const g = groups[k];
+      if(g){
+        g.traverse(obj=>{
+          if(obj.material){
+            const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+            mats.forEach(m=>{
+              if(m.transparent!==undefined){
+                m.opacity = sceneOpacity[k] * (m._baseOp || 1);
+              }
+            });
+          }
+        });
+        g.visible = sceneOpacity[k] > 0.01;
+      }
+    });
+
+    renderer.render(scene, camera);
+  }
+
+  // Store base opacity
+  scene.traverse(obj=>{
+    if(obj.material){
+      const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+      mats.forEach(m=>{ m._baseOp = m.opacity!==undefined ? m.opacity : 1; });
+    }
+  });
+
+  animate(0);
+})();
+</script>
+</body>
+</html>
